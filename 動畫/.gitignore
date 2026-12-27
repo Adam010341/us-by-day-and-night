@@ -1,0 +1,6 @@
+# 影片與截圖由 render.py 輸出，不收錄
+*.mp4
+still_*.png
+.slot*
+__pycache__/
+*.wav

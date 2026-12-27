@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>石頭今晚不推了 預覽</title>
+<style>body{margin:0;background:#0b0e26;color:#e8ebff;font:16px/1.5 "Noto Sans CJK TC",sans-serif;display:grid;justify-items:center;gap:12px;padding:16px}canvas{width:min(100%,1280px);aspect-ratio:16/9;background:#000}div{display:flex;gap:12px;width:min(100%,1280px);align-items:center}input{flex:1}button{font:inherit;padding:8px 18px}</style></head>
+<body><canvas id="cv" width="1920" height="1080"></canvas><div><button id="play">播放</button><input id="bar" type="range" min="0" step="0.01" value="0"><span id="now"></span></div>
+<script src="lib.js"></script><script src="scenes.js"></script><script src="concepts.js"></script><script src="styles.js"></script>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), bar = document.getElementById('bar'), now = document.getElementById('now'), btn = document.getElementById('play');
+const q = new URLSearchParams(location.search); if (typeof STORY !== 'undefined' && q.get('set') !== 'sample') LIST = STORY; const TOTAL = total(); bar.max = TOTAL;
+const show = t => { render(ctx, t); bar.value = t; now.textContent = t.toFixed(1) + ' / ' + TOTAL + ' 秒'; };
+let on = false, base = 0;
+btn.onclick = () => { on = !on; btn.textContent = on ? '暫停' : '播放'; base = performance.now() - (+bar.value >= TOTAL - .05 ? 0 : +bar.value * 1000); if (on) requestAnimationFrame(loop); };
+bar.oninput = () => { base = performance.now() - bar.value * 1000; show(+bar.value); };
+function loop() { if (!on) return; const t = (performance.now() - base) / 1000; if (t >= TOTAL) { show(TOTAL); btn.click(); return; } show(t); requestAnimationFrame(loop); }
+const send = (path, body) => fetch(path, { method: 'POST', body });
+// 由 render.py 呼叫：?still=秒,倍率,字幕,檔名;… 或 ?from=影格&to=影格&part=編號
+async function job() {
+  try {
+    if (q.get('still')) for (const s of q.get('still').split(';')) {
+      const [t, k, sub, name] = s.split(','); cv.width = W * k; cv.height = H * k; render(ctx, +t, +k, sub === '1');
+      const type = name.endsWith('.jpg') ? 'image/jpeg' : 'image/png'; await send('/file/' + encodeURIComponent(name), await new Promise(r => cv.toBlob(r, type, .9)));
+    } else {
+      const a = +q.get('from'), b = +q.get('to'), part = q.get('part'), chunks = [], meta = []; let desc = null, err = null;
+      const enc = new VideoEncoder({ output: (ch, m) => { if (m.decoderConfig?.description) desc = new Uint8Array(m.decoderConfig.description.slice ? m.decoderConfig.description.slice(0) : m.decoderConfig.description); const u = new Uint8Array(ch.byteLength); ch.copyTo(u); chunks.push(u); meta.push([u.length, ch.type === 'key' ? 1 : 0]); }, error: e => { err = e; } });
+      enc.configure({ codec: 'avc1.640028', width: W, height: H, bitrate: +(q.get('rate') || 5e6), framerate: FPS, latencyMode: 'quality', hardwareAcceleration: 'prefer-software', avc: { format: 'avc' } });
+      for (let i = a; i < b; i++) { render(ctx, i / FPS); const f = new VideoFrame(cv, { timestamp: Math.round((i - a) * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); enc.encode(f, { keyFrame: (i - a) % (FPS * 2) === 0 }); f.close(); while (enc.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 2)); if (err) throw err; }
+      await enc.flush(); if (err) throw err;
+      await send('/part/' + part + '/meta', JSON.stringify({ desc: Array.from(desc), samples: meta })); await send('/part/' + part + '/data', new Blob(chunks));
+    }
+    await send('/done', 'ok');
+  } catch (e) { await send('/done', 'error: ' + (e.stack || e)); }
+}
+if (q.get('still') || q.get('part')) job(); else show(0);
+</script></body></html>

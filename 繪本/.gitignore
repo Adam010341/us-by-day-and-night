@@ -1,0 +1,4 @@
+# 圖和 PDF 都能用 python3 book.py --draw 重新產生
+圖/
+*.pdf
+*.pptx

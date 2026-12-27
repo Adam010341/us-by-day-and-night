@@ -1,0 +1,9 @@
+<body><video id=v muted></video><script>
+(async()=>{const v=document.getElementById('v'),out={};try{
+v.src='/video.mp4';await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=()=>j(v.error.message)});
+out.dur=v.duration;out.size=[v.videoWidth,v.videoHeight];const c=document.createElement('canvas');c.width=1920;c.height=1012;const x=c.getContext('2d');let i=0;
+for(const t of [2,6.96,7.04,11,13.96,14.6,20.9,27.96,28.2,33,34.4,34.9]){v.currentTime=t;await new Promise(r=>v.onseeked=r);x.drawImage(v,(i%4)*480,Math.floor(i/4)*270+0,480,270);i++}
+await fetch('/shot',{method:'POST',body:await new Promise(r=>c.toBlob(r,'image/jpeg',.9))});
+v.currentTime=0;await new Promise(r=>v.onseeked=r);v.playbackRate=4;const e=new Promise((r,j)=>{v.onended=r;v.onerror=()=>j(v.error.message)});await v.play();await e;const q=v.getVideoPlaybackQuality();out.end=v.currentTime;out.frames=q.totalVideoFrames;out.corrupt=q.corruptedVideoFrames;out.err=v.error&&v.error.message}catch(e){out.fail=String(e)}
+await fetch('/done',{method:'POST',body:JSON.stringify(out)})})()
+</script></body>
